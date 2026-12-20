@@ -1,0 +1,855 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Siege Comp Checker</title>
+  <style>
+    * { box-sizing: border-box; }
+    :root {
+      --bg: #0b0e13;
+      --panel: #141922;
+      --panel-2: #1a212d;
+      --border: #283242;
+      --text: #f0f4f8;
+      --muted: #93a1b5;
+      --side: #e09f3e;
+      --side-glow: rgba(224, 159, 62, 0.24);
+    }
+    body.defense {
+      --side: #3b9eff;
+      --side-glow: rgba(59, 158, 255, 0.24);
+    }
+    body {
+      margin: 0;
+      padding: 16px;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, var(--side-glow), transparent 42%), var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .wrap { max-width: 920px; margin: 0 auto; }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 12px;
+    }
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      font-weight: 800;
+    }
+    .phase-tag {
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 1.2px;
+      text-transform: uppercase;
+      color: var(--side);
+      background: var(--panel);
+      border: 1px solid var(--side);
+      padding: 4px 10px;
+      border-radius: 4px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+      align-items: center;
+    }
+    .tab, .mini-btn, .map-select {
+      padding: 9px 14px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: var(--panel);
+      color: #c7d1de;
+      font-weight: 700;
+      font-size: 13px;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      cursor: pointer;
+    }
+    .tab.active {
+      background: var(--side);
+      color: #0b0e13;
+      border-color: var(--side);
+    }
+    .map-select {
+      flex: 1;
+      min-width: 165px;
+      text-transform: none;
+      letter-spacing: 0;
+    }
+    .lineup {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    @media (max-width: 680px) {
+      .lineup {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      .lineup .op-card:last-child {
+        grid-column: span 2;
+      }
+    }
+    .op-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      min-height: 226px;
+      padding: 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--side);
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.05) 0%, rgba(11,14,19,0.92) 74%),
+        var(--card-bg, #1c2635);
+      cursor: pointer;
+      transition: transform 0.12s ease, border-color 0.12s ease;
+      text-align: left;
+      color: var(--text);
+    }
+    .op-card:hover, .op-card.selected {
+      transform: translateY(-2px);
+      border-color: var(--side);
+      box-shadow: 0 8px 22px rgba(0,0,0,0.45);
+    }
+    .op-card.missing {
+      border-top-color: #8f343d;
+      border-style: dashed;
+      background: linear-gradient(180deg, rgba(143,52,61,0.16), rgba(16,12,14,0.95));
+    }
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+      color: var(--muted);
+      font-weight: 700;
+      letter-spacing: 0.7px;
+      text-transform: uppercase;
+    }
+    .tier-chip {
+      padding: 2px 7px;
+      border-radius: 4px;
+      background: rgba(11,14,19,0.75);
+      border: 1px solid var(--side);
+      color: var(--side);
+      font-size: 11px;
+      font-weight: 800;
+    }
+    .emblem-wrap {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 10px auto;
+      width: 86px;
+      height: 86px;
+      border-radius: 12px;
+      background: rgba(11, 14, 19, 0.42);
+      border: 1px solid rgba(255,255,255,0.16);
+      box-shadow: inset 0 0 18px rgba(0,0,0,0.45);
+      overflow: hidden;
+      padding: 6px;
+    }
+    .op-icon {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .op-fallback {
+      font-size: 24px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      color: #fff;
+    }
+    .op-card.missing .emblem-wrap {
+      background: #2b171b;
+      border-color: #7c2d35;
+      color: #ff8592;
+      font-size: 28px;
+      font-weight: 900;
+    }
+    .op-name {
+      font-size: 16px;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      margin: 0 0 6px;
+      line-height: 1.1;
+    }
+    .tag-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-bottom: 6px;
+    }
+    .mini-tag {
+      font-size: 10px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+      padding: 2px 6px;
+      border-radius: 3px;
+      background: rgba(255,255,255,0.08);
+      color: #d6e0ec;
+    }
+    .swap-hint {
+      font-size: 10px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.6px;
+      font-weight: 700;
+    }
+    .picker-drawer {
+      background: var(--panel);
+      border: 1px solid var(--side);
+      border-radius: 8px;
+      padding: 14px;
+      margin-bottom: 16px;
+    }
+    .picker-drawer.hidden { display: none; }
+    .drawer-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      gap: 8px;
+    }
+    .drawer-title {
+      font-size: 13px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+      color: var(--side);
+    }
+    .drawer-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+      gap: 8px;
+    }
+    .pick-tile {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    .pick-tile:hover { border-color: var(--side); }
+    .pick-tile.active-tile {
+      border-color: var(--side);
+      background: rgba(224,159,62,0.16);
+    }
+    .pick-tile.miss-tile {
+      border-color: #7c2d35;
+      color: #ff9ca6;
+      background: #241518;
+    }
+    .tile-icon {
+      width: 30px;
+      height: 30px;
+      border-radius: 6px;
+      background: rgba(11,14,19,0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      overflow: hidden;
+      padding: 2px;
+      font-size: 11px;
+      font-weight: 900;
+    }
+    .tile-icon img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+    .tile-sub {
+      display: block;
+      margin-top: 2px;
+      font-size: 10px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 15px;
+      margin-bottom: 12px;
+    }
+    .score-row { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+    .score-left { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .score-num { font-size: 38px; font-weight: 900; color: var(--side); }
+    .score-note { color: var(--muted); font-size: 13px; }
+    .pill-group { display: flex; gap: 8px; flex-wrap: wrap; }
+    .grade-pill, .count-pill {
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-weight: 700;
+      font-size: 12px;
+    }
+    .grade-pill { background: #232c3a; color: var(--side); }
+    .count-pill { background: #143628; color: #5ce0a8; }
+    .count-pill.short { background: #3b191d; color: #ff8592; }
+    h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.7px; color: #b8c4d4; }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+    .badge { padding: 6px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .ok { background: #143628; color: #5ce0a8; border: 1px solid #1f5c42; }
+    .miss { background: #3b191d; color: #ff8592; border: 1px solid #6b262e; }
+    .desc p { margin: 0 0 9px; font-size: 14px; line-height: 1.55; color: #dce4ee; }
+    .desc p:last-child { margin-bottom: 0; }
+    .desc strong { color: #fff; }
+    ul { margin: 0; padding-left: 18px; line-height: 1.65; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <h1>Finalize Operator</h1>
+      <div id="phase-tag" class="phase-tag">Attack Lineup</div>
+    </div>
+
+    <div class="controls">
+      <button id="btn-attack" class="tab active" type="button">Attack</button>
+      <button id="btn-defense" class="tab" type="button">Defense</button>
+      <select id="map-picker" class="map-select" aria-label="Select map"></select>
+      <button id="btn-drop" class="mini-btn" type="button">-1 Teammate</button>
+      <button id="btn-reset" class="mini-btn" type="button">Reset 5</button>
+    </div>
+
+    <div id="lineup" class="lineup"></div>
+
+    <div id="picker-drawer" class="picker-drawer hidden">
+      <div class="drawer-head">
+        <div id="drawer-title" class="drawer-title">Swap Slot 1</div>
+        <button id="drawer-close" class="mini-btn" type="button">Done</button>
+      </div>
+      <div id="drawer-grid" class="drawer-grid"></div>
+    </div>
+
+    <div class="card">
+      <div class="score-row">
+        <div class="score-left">
+          <div id="score" class="score-num">0</div>
+          <div class="score-note">/ 100 map-adjusted score</div>
+        </div>
+        <div class="pill-group">
+          <div id="squad-count" class="count-pill">5v5 Full Squad</div>
+          <div id="grade" class="grade-pill">Balanced</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Detailed Team Description</h2>
+      <div id="description" class="desc"></div>
+    </div>
+
+    <div class="card">
+      <h2>Checklist</h2>
+      <div id="badges" class="badges"></div>
+    </div>
+
+    <div class="card">
+      <h2>Combos & Suggested Swaps</h2>
+      <ul id="tips"></ul>
+    </div>
+  </div>
+
+  <script>
+    const MISSING_ID = "__missing__";
+    const ICON_CDN = "https://jsdelivr.net";
+
+    const MAPS = {
+      consulate: {
+        name: "Consulate",
+        priority: { attack: ["vertical", "hard_breach", "flank_watch"], defense: ["wall_denial", "site_prep", "intel"] },
+        note: "Heavy vertical play above 1F and Basement makes floor destruction and flank watch huge."
+      },
+      clubhouse: {
+        name: "Clubhouse",
+        priority: { attack: ["hard_breach", "anti_gadget", "flank_watch"], defense: ["wall_denial", "site_prep", "plant_denial"] },
+        note: "Exterior walls and hatches decide almost every round, so breach and wall denial carry extra weight."
+      },
+      oregon: {
+        name: "Oregon",
+        priority: { attack: ["hard_breach", "vertical", "plant_cover"], defense: ["site_prep", "wall_denial", "stall"] },
+        note: "Tight choke points and key hatches reward strong executes on Attack and sturdy anchors on Defense."
+      },
+      bank: {
+        name: "Bank",
+        priority: { attack: ["hard_breach", "intel", "flank_watch"], defense: ["wall_denial", "intel", "plant_denial"] },
+        note: "Long hallways and hatch drops punish lineups that skip intel or hatch control."
+      },
+      kafe: {
+        name: "Kafe Dostoyevsky",
+        priority: { attack: ["vertical", "plant_cover", "anti_gadget"], defense: ["site_prep", "anti_gadget", "stall"] },
+        note: "Vertical control and utility clear matter more than pure exterior wall breaches."
+      },
+      border: {
+        name: "Border",
+        priority: { attack: ["vertical", "hard_breach", "plant_cover"], defense: ["site_prep", "plant_denial", "intel"] },
+        note: "Fast vertical pressure and plant denial dominate around Armory and Workshop."
+      }
+    };
+
+    // Add optional img: "https://..." to any operator to override with a custom portrait URL.
+    const OPERATORS = {
+      attack: [
+        { id: "ace", icon: "ace", name: "Ace", code: "AC", color: "#1c4d7a", tier: "S", tags: ["hard_breach", "anti_gadget"] },
+        { id: "solid_snake", icon: "solid_snake", name: "Solid Snake", code: "SS", color: "#2d4252", tier: "S", tags: ["intel", "vertical"] },
+        { id: "ram", icon: "ram", name: "Ram", code: "RM", color: "#7a2c24", tier: "S", tags: ["vertical", "anti_gadget"] },
+        { id: "nomad", icon: "nomad", name: "Nomad", code: "NM", color: "#7d5324", tier: "S", tags: ["flank_watch"] },
+        { id: "grim", icon: "grim", name: "Grim", code: "GR", color: "#2d5c45", tier: "S", tags: ["intel", "plant_cover"] },
+        { id: "montagne", icon: "montagne", name: "Montagne", code: "MT", color: "#263f6b", tier: "S", tags: ["plant_cover", "intel"] },
+        { id: "striker", icon: "striker", name: "Striker", code: "ST", color: "#3d4654", tier: "S", tags: ["hard_breach", "anti_gadget"] },
+        { id: "dokkaebi", icon: "dokkaebi", name: "Dokkaebi", code: "DK", color: "#585f6b", tier: "A", tags: ["intel"] },
+        { id: "thatcher", icon: "thatcher", name: "Thatcher", code: "TH", color: "#5e3d4c", tier: "A", tags: ["anti_gadget"] },
+        { id: "sledge", icon: "sledge", name: "Sledge", code: "SL", color: "#5a3946", tier: "A", tags: ["vertical", "anti_gadget"] },
+        { id: "lion", icon: "lion", name: "Lion", code: "LN", color: "#8c691c", tier: "A", tags: ["intel"] },
+        { id: "ying", icon: "ying", name: "Ying", code: "YN", color: "#7d4120", tier: "A", tags: ["plant_cover"] },
+        { id: "blackbeard", icon: "blackbeard", name: "Blackbeard", code: "BB", color: "#736024", tier: "A", tags: ["plant_cover"] },
+        { id: "maverick", icon: "maverick", name: "Maverick", code: "MV", color: "#344f5c", tier: "B", tags: ["hard_breach", "anti_gadget"] }
+      ],
+      defense: [
+        { id: "mute", icon: "mute", name: "Mute", code: "MU", color: "#5a3946", tier: "S", tags: ["wall_denial", "site_prep", "intel"] },
+        { id: "kaid", icon: "kaid", name: "Kaid", code: "KD", color: "#785328", tier: "S", tags: ["wall_denial", "plant_denial"] },
+        { id: "azami", icon: "azami", name: "Azami", code: "AZ", color: "#4e2a5c", tier: "S", tags: ["site_prep", "stall"] },
+        { id: "smoke", icon: "smoke", name: "Smoke", code: "SM", color: "#4e3440", tier: "S", tags: ["site_prep", "plant_denial", "stall"] },
+        { id: "mira", icon: "mira", name: "Mira", code: "MR", color: "#4f326b", tier: "S", tags: ["site_prep", "intel"] },
+        { id: "melusi", icon: "melusi", name: "Melusi", code: "ML", color: "#2c5e42", tier: "S", tags: ["stall", "intel"] },
+        { id: "thorn", icon: "thorn", name: "Thorn", code: "TN", color: "#2d574b", tier: "S", tags: ["stall"] },
+        { id: "tubarao", icon: "tubarao", name: "Tubarão", code: "TB", color: "#1d5b79", tier: "S", tags: ["wall_denial", "plant_denial", "intel"] },
+        { id: "aruni", icon: "aruni", name: "Aruni", code: "AR", color: "#1f5466", tier: "S", tags: ["site_prep", "anti_gadget", "stall"] },
+        { id: "lesion", icon: "lesion", name: "Lesion", code: "LS", color: "#7d4522", tier: "A", tags: ["stall", "intel"] },
+        { id: "warden", icon: "warden", name: "Warden", code: "WD", color: "#29466e", tier: "A", tags: ["anti_gadget", "plant_denial"] },
+        { id: "vigil", icon: "vigil", name: "Vigil", code: "VG", color: "#464d59", tier: "A", tags: ["intel"] }
+      ]
+    };
+
+    const CHECKLISTS = {
+      attack: [
+        { tag: "hard_breach", label: "Hard Breach" },
+        { tag: "anti_gadget", label: "Anti-Gadget" },
+        { tag: "flank_watch", label: "Flank Watch" },
+        { tag: "intel", label: "Intel" },
+        { tag: "vertical", label: "Vertical / Soft Breach" },
+        { tag: "plant_cover", label: "Plant Cover" }
+      ],
+      defense: [
+        { tag: "wall_denial", label: "Wall / Hatch Denial" },
+        { tag: "site_prep", label: "Site Remodeling" },
+        { tag: "anti_gadget", label: "Anti-Gadget" },
+        { tag: "intel", label: "Intel" },
+        { tag: "plant_denial", label: "Plant Denial" },
+        { tag: "stall", label: "Entry Stall / Traps" }
+      ]
+    };
+
+    const SHORT_TAGS = {
+      hard_breach: "Breach",
+      anti_gadget: "Anti-Util",
+      flank_watch: "Flank",
+      intel: "Intel",
+      vertical: "Vertical",
+      plant_cover: "Plant",
+      wall_denial: "Wall Deny",
+      site_prep: "Site Prep",
+      plant_denial: "Plant Deny",
+      stall: "Stall"
+    };
+
+    const COMBOS = {
+      attack: [
+        { pair: ["dokkaebi", "lion"], text: "Combo active: Dokkaebi + Lion global freeze." },
+        { pair: ["ace", "thatcher"], text: "Combo active: Ace + Thatcher safe wall breach." }
+      ],
+      defense: [
+        { pair: ["kaid", "tubarao"], text: "Combo active: Kaid + Tubarão frozen wall denial." },
+        { pair: ["mute", "mira"], text: "Combo active: Mute + Mira drone-denied anchor hold." }
+      ]
+    };
+
+    const TIER_POINTS = { S: 5, A: 4, B: 3, C: 2, D: 1 };
+    const DEFAULTS = {
+      attack: ["ram", "lion", "blackbeard", "dokkaebi", "ying"],
+      defense: ["mute", "kaid", "aruni", "tubarao", "azami"]
+    };
+
+    let side = "attack";
+    let selectedMap = "consulate";
+    let picks = [...DEFAULTS.attack];
+    let editingSlot = null;
+
+    function makeIconElement(op, imgClass) {
+      const wrap = document.createDocumentFragment();
+      const img = document.createElement("img");
+      img.className = imgClass;
+      img.alt = `${op.name} icon`;
+      img.src = op.img || `${ICON_CDN}/${op.icon || op.id}.svg`;
+      img.addEventListener("error", () => {
+        const parent = img.parentElement;
+        if (!parent) return;
+        parent.innerHTML = "";
+        const span = document.createElement("span");
+        span.className = "op-fallback";
+        span.textContent = op.code;
+        parent.appendChild(span);
+      });
+      wrap.appendChild(img);
+      return wrap;
+    }
+
+    function initMaps() {
+      const picker = document.getElementById("map-picker");
+      Object.entries(MAPS).forEach(([key, map]) => {
+        const opt = document.createElement("option");
+        opt.value = key;
+        opt.textContent = `Map: ${map.name}`;
+        if (key === selectedMap) opt.selected = true;
+        picker.appendChild(opt);
+      });
+      picker.addEventListener("change", () => {
+        selectedMap = picker.value;
+        evaluate();
+      });
+    }
+
+    function renderLineup() {
+      const lineup = document.getElementById("lineup");
+      lineup.innerHTML = "";
+      const pool = OPERATORS[side];
+
+      picks.forEach((pickedId, idx) => {
+        const card = document.createElement("button");
+        card.type = "button";
+        const isMissing = pickedId === MISSING_ID;
+        const op = isMissing ? null : pool.find(item => item.id === pickedId);
+
+        card.className = `op-card${isMissing ? " missing" : ""}${editingSlot === idx ? " selected" : ""}`;
+        if (op) {
+          card.style.setProperty("--card-bg", op.color);
+        }
+
+        const head = document.createElement("div");
+        head.className = "card-head";
+        const slotText = document.createElement("span");
+        slotText.textContent = idx === 0 ? "YOU • P1" : `P${idx + 1}`;
+        head.appendChild(slotText);
+
+        const tierChip = document.createElement("span");
+        tierChip.className = "tier-chip";
+        tierChip.textContent = op ? `${op.tier}-TIER` : "EMPTY";
+        head.appendChild(tierChip);
+
+        const emblem = document.createElement("div");
+        emblem.className = "emblem-wrap";
+        if (op) {
+          emblem.appendChild(makeIconElement(op, "op-icon"));
+        } else {
+          emblem.textContent = "—";
+        }
+
+        const bottom = document.createElement("div");
+        const name = document.createElement("div");
+        name.className = "op-name";
+        name.textContent = op ? op.name : "Missing";
+        bottom.appendChild(name);
+
+        const tagRow = document.createElement("div");
+        tagRow.className = "tag-row";
+        if (op) {
+          op.tags.forEach(tag => {
+            const chip = document.createElement("span");
+            chip.className = "mini-tag";
+            chip.textContent = SHORT_TAGS[tag] || tag;
+            tagRow.appendChild(chip);
+          });
+        } else {
+          const chip = document.createElement("span");
+          chip.className = "mini-tag";
+          chip.textContent = "No Player";
+          tagRow.appendChild(chip);
+        }
+        bottom.appendChild(tagRow);
+
+        const hint = document.createElement("div");
+        hint.className = "swap-hint";
+        hint.textContent = editingSlot === idx ? "Picking..." : "Tap to change";
+        bottom.appendChild(hint);
+
+        card.appendChild(head);
+        card.appendChild(emblem);
+        card.appendChild(bottom);
+
+        card.addEventListener("click", () => {
+          editingSlot = editingSlot === idx ? null : idx;
+          renderLineup();
+          renderDrawer();
+        });
+
+        lineup.appendChild(card);
+      });
+    }
+
+    function renderDrawer() {
+      const drawer = document.getElementById("picker-drawer");
+      if (editingSlot === null) {
+        drawer.classList.add("hidden");
+        return;
+      }
+      drawer.classList.remove("hidden");
+      document.getElementById("drawer-title").textContent = `Choose Operator for P${editingSlot + 1}`;
+
+      const grid = document.getElementById("drawer-grid");
+      grid.innerHTML = "";
+
+      const missTile = document.createElement("button");
+      missTile.type = "button";
+      missTile.className = "pick-tile miss-tile";
+      const missBadge = document.createElement("span");
+      missBadge.className = "tile-icon";
+      missBadge.textContent = "—";
+      const missBody = document.createElement("span");
+      missBody.textContent = "Missing";
+      const missSub = document.createElement("span");
+      missSub.className = "tile-sub";
+      missSub.textContent = "Leave slot empty";
+      missBody.appendChild(missSub);
+      missTile.appendChild(missBadge);
+      missTile.appendChild(missBody);
+      missTile.addEventListener("click", () => {
+        picks[editingSlot] = MISSING_ID;
+        editingSlot = null;
+        renderLineup();
+        renderDrawer();
+        evaluate();
+      });
+      grid.appendChild(missTile);
+
+      OPERATORS[side].forEach(op => {
+        const tile = document.createElement("button");
+        tile.type = "button";
+        tile.className = `pick-tile${picks[editingSlot] === op.id ? " active-tile" : ""}`;
+
+        const iconBox = document.createElement("span");
+        iconBox.className = "tile-icon";
+        iconBox.appendChild(makeIconElement(op, ""));
+
+        const body = document.createElement("span");
+        body.textContent = `${op.name} (${op.tier})`;
+        const sub = document.createElement("span");
+        sub.className = "tile-sub";
+        sub.textContent = op.tags.map(t => SHORT_TAGS[t] || t).join(" • ");
+        body.appendChild(sub);
+
+        tile.appendChild(iconBox);
+        tile.appendChild(body);
+        tile.addEventListener("click", () => {
+          picks[editingSlot] = op.id;
+          editingSlot = null;
+          renderLineup();
+          renderDrawer();
+          evaluate();
+        });
+        grid.appendChild(tile);
+      });
+    }
+
+    function getLabel(checks, tag) {
+      const found = checks.find(c => c.tag === tag);
+      return found ? found.label : tag;
+    }
+
+    function evaluate() {
+      const pool = OPERATORS[side];
+      const activeIds = picks.filter(id => id !== MISSING_ID);
+      const missingCount = 5 - activeIds.length;
+      const chosen = activeIds.map(id => pool.find(op => op.id === id)).filter(Boolean);
+      const checks = CHECKLISTS[side];
+      const mapInfo = MAPS[selectedMap];
+      const priorities = mapInfo.priority[side];
+
+      const countPill = document.getElementById("squad-count");
+      countPill.textContent = missingCount === 0
+        ? "5v5 Full Squad"
+        : `${chosen.length}v5 (${missingCount} missing)`;
+      countPill.classList.toggle("short", missingCount > 0);
+
+      let weightTotal = 0;
+      let weightHit = 0;
+      const coveredLabels = [];
+      const missingLabels = [];
+      const missingPriorities = [];
+      const badgesEl = document.getElementById("badges");
+      const tips = [];
+      badgesEl.innerHTML = "";
+
+      if (missingCount > 0) {
+        tips.push(`Down ${missingCount} teammate${missingCount > 1 ? "s" : ""} (-${missingCount * 12} score penalty): avoid wide spreads and play for isolated 1v1s.`);
+      }
+
+      checks.forEach(item => {
+        const isPriority = priorities.includes(item.tag);
+        const w = isPriority ? 1.5 : 1.0;
+        weightTotal += w;
+
+        const hasTag = chosen.some(op => op.tags.includes(item.tag));
+        const badge = document.createElement("span");
+        badge.className = `badge ${hasTag ? "ok" : "miss"}`;
+        badge.textContent = `${hasTag ? "✓" : "✕"} ${item.label}${isPriority ? " ★" : ""}`;
+        badgesEl.appendChild(badge);
+
+        if (hasTag) {
+          weightHit += w;
+          coveredLabels.push(item.label.toLowerCase());
+        } else {
+          missingLabels.push(item.label.toLowerCase());
+          if (isPriority) missingPriorities.push(item.label.toLowerCase());
+          const fixes = pool
+            .filter(op => !activeIds.includes(op.id) && op.tags.includes(item.tag))
+            .slice(0, 2)
+            .map(op => op.name)
+            .join(" or ");
+          if (fixes) {
+            const action = missingCount > 0 ? "if filling a slot, pick" : "swap in";
+            tips.push(`Missing ${item.label}: ${action} ${fixes}.`);
+          }
+        }
+      });
+
+      const coverageScore = (weightHit / weightTotal) * 60;
+      const avgTier = chosen.length
+        ? chosen.reduce((sum, op) => sum + (TIER_POINTS[op.tier] || 3), 0) / 5
+        : 0;
+      const powerScore = (avgTier / 5) * 25;
+
+      let bonus = 0;
+      const activeCombos = [];
+      COMBOS[side].forEach(combo => {
+        if (combo.pair.every(id => activeIds.includes(id))) {
+          bonus += 7.5;
+          activeCombos.push(combo.text.replace("Combo active: ", "").replace(".", ""));
+          tips.unshift(combo.text);
+        }
+      });
+
+      const uniqueCount = new Set(activeIds).size;
+      if (uniqueCount < activeIds.length) {
+        tips.unshift("Duplicate operator picked—tap one duplicate card to switch it.");
+      }
+
+      const rawScore = coverageScore + powerScore + bonus - missingCount * 12;
+      const total = Math.max(0, Math.min(100, Math.round(rawScore)));
+      document.getElementById("score").textContent = total;
+      document.getElementById("grade").textContent =
+        chosen.length === 0
+          ? "No Active Players"
+          : total >= 85
+            ? "Tournament Ready"
+            : total >= 70
+              ? "Strong Ranked Comp"
+              : total >= 55
+                ? "Playable With Gaps"
+                : "High-Risk Lineup";
+
+      const names = chosen.length ? chosen.map(op => op.name).join(", ") : "no active operators";
+      const priorityText = priorities.map(tag => getLabel(checks, tag).toLowerCase()).join(", ");
+      const strengthLine = chosen.length === 0
+        ? "Tap any player card above to lock in an operator."
+        : coveredLabels.length
+          ? `Your ${chosen.length}-player squad (${names}) covers ${coveredLabels.join(", ")}${activeCombos.length ? ` and unlocks ${activeCombos.join(" plus ")}` : ""}.`
+          : `Your ${chosen.length}-player squad (${names}) lacks core utility coverage.`;
+      const riskLine = `${missingCount > 0 ? `You are playing ${chosen.length}v5 (${missingCount} missing slot${missingCount > 1 ? "s" : ""}), leaving zero room for wasted trades. ` : ""}${missingLabels.length
+        ? `Missing utility: ${missingLabels.join(", ")}${missingPriorities.length ? `, which hurts especially hard on ${mapInfo.name} because ${missingPriorities.join(" and ")} are starred priorities here` : ""}.`
+        : `No major holes: every core job on ${side} is covered for ${mapInfo.name}.`}`;
+      const planLine = missingCount > 0
+        ? `Shorthanded plan on ${mapInfo.name}: stay grouped so every gunfight can be traded, skip slow multi-lane splits, and play around ${priorityText}.`
+        : side === "attack"
+          ? `Game plan on ${mapInfo.name}: ${mapInfo.note} Priority tags here are ${priorityText}. ${missingLabels.includes("hard breach") ? "Avoid fighting reinforced main walls head-on—collapse through soft floors, doors, and timed executes instead." : "Open your primary wall first, then layer utility onto the plant spot."}`
+          : `Game plan on ${mapInfo.name}: ${mapInfo.note} Priority tags here are ${priorityText}. ${missingLabels.includes("site remodeling") ? "Save secondary ammo or impacts early so you are not stuck trapped in one room." : "Finish rotates and footholes in prep phase, then play off your utility cues late in the round."}`;
+
+      const descEl = document.getElementById("description");
+      descEl.innerHTML = "";
+      [
+        ["Strengths:", strengthLine],
+        ["Weaknesses:", riskLine],
+        ["How to Play It:", planLine]
+      ].forEach(([heading, body]) => {
+        const p = document.createElement("p");
+        const strong = document.createElement("strong");
+        strong.textContent = `${heading} `;
+        p.appendChild(strong);
+        p.appendChild(document.createTextNode(body));
+        descEl.appendChild(p);
+      });
+
+      const tipsEl = document.getElementById("tips");
+      tipsEl.innerHTML = "";
+      (tips.length ? tips : ["All core boxes checked."]).forEach(text => {
+        const li = document.createElement("li");
+        li.textContent = text;
+        tipsEl.appendChild(li);
+      });
+    }
+
+    function setSide(nextSide) {
+      side = nextSide;
+      editingSlot = null;
+      picks = [...DEFAULTS[side]];
+      document.body.classList.toggle("defense", side === "defense");
+      document.getElementById("phase-tag").textContent = side === "attack" ? "Attack Lineup" : "Defense Lineup";
+      document.getElementById("btn-attack").classList.toggle("active", side === "attack");
+      document.getElementById("btn-defense").classList.toggle("active", side === "defense");
+      renderLineup();
+      renderDrawer();
+      evaluate();
+    }
+
+    document.getElementById("btn-attack").addEventListener("click", () => setSide("attack"));
+    document.getElementById("btn-defense").addEventListener("click", () => setSide("defense"));
+    document.getElementById("drawer-close").addEventListener("click", () => {
+      editingSlot = null;
+      renderLineup();
+      renderDrawer();
+    });
+    document.getElementById("btn-drop").addEventListener("click", () => {
+      for (let i = picks.length - 1; i >= 0; i -= 1) {
+        if (picks[i] !== MISSING_ID) {
+          picks[i] = MISSING_ID;
+          break;
+        }
+      }
+      renderLineup();
+      evaluate();
+    });
+    document.getElementById("btn-reset").addEventListener("click", () => {
+      editingSlot = null;
+      picks = [...DEFAULTS[side]];
+      renderLineup();
+      renderDrawer();
+      evaluate();
+    });
+
+    initMaps();
+    setSide("attack");
+  </script>
+</body>
+</html>
